@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Device</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    :root{ --bg:#f5f6fa; --card:#fff; --ring:#e5e7eb; --shadow:0 8px 24px rgba(0,0,0,.08); --radius:14px; --text:#111827; --muted:#6b7280; --primary:#4cafef }
+    *{box-sizing:border-box}
+    body{ margin:0; background:var(--bg); color:var(--text); font-family: ui-sans-serif,system-ui,"Segoe UI",Roboto,Arial }
+    .container{ max-width:1100px; margin-inline:auto; padding:22px }
+    .topbar{ display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:16px; flex-wrap:wrap }
+    .back{ border:none; background:#eef2ff; color:#374151; padding:10px 14px; border-radius:10px; cursor:pointer; display:flex; gap:8px; align-items:center }
+    .title{ display:flex; align-items:center; gap:12px }
+    .title h2{ margin:0 }
+    .pill{ background:#f0f9ff; color:#0369a1; padding:4px 10px; border-radius:999px; border:1px solid #e0f2fe; font-weight:600; }
+    .card{ background:var(--card); border:1px solid var(--ring); border-radius:var(--radius); box-shadow:var(--shadow); padding:16px }
+    .controls{ display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:10px }
+    select,button{ padding:8px 10px; border-radius:10px; border:1px solid #d1d5db; background:#fff; }
+    button.refresh{ background:var(--primary); color:#fff; border:none }
+    .grid{ display:grid; grid-template-columns:1.7fr 1fr; gap:16px; }
+    @media (max-width: 900px){ .grid{ grid-template-columns:1fr } }
+    table{ width:100%; border-collapse:collapse; font-size:14px }
+    th,td{ padding:8px 10px; border-bottom:1px solid #eef2f7; text-align:left; }
+    th{ color:#374151 }
+    .muted{ color:var(--muted) }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="topbar">
+      <button class="back" onclick="history.back()"><i class="fa-solid fa-arrow-left"></i> Back</button>
+      <div class="title">
+        <div class="pill"><i class="fa-solid fa-microchip"></i></div>
+        <h2 id="devName">Device</h2>
+        <span class="muted" id="devMeta"></span>
+      </div>
+      <div></div>
+    </div>
+
+    <div class="card">
+      <div class="controls">
+        <label>Range
+          <select id="range">
+            <option value="1h">Last 1h</option>
+            <option value="6h">Last 6h</option>
+            <option value="12h">Last 12h</option>
+            <option value="24h" selected>Last 24h</option>
+            <option value="7d">Last 7 days</option>
+            <option value="30d">Last 30 days</option>
+          </select>
+        </label>
+        <button class="refresh" id="refresh"><i class="fa-solid fa-rotate"></i> Refresh</button>
+        <span class="muted" id="lastUpdated"></span>
+      </div>
+
+      <div class="grid">
+        <div class="card" style="padding:12px">
+          <canvas id="chart" height="220"></canvas>
+        </div>
+        <div class="card">
+          <h3 style="margin:0 0 8px">Recent values</h3>
+          <table id="recentTable">
+            <thead>
+              <tr><th>Time</th><th>Value</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+    const params = new URLSearchParams(location.search);
+    const deviceId = params.get("deviceId");
+    const name = params.get("name") || "Device";
+    const type = params.get("type") || "device";
+    const token = localStorage.getItem("authToken");
+
+    if(!deviceId){ alert("Missing deviceId"); history.back(); }
+
+    document.getElementById("devName").textContent = name;
+    document.getElementById("devMeta").textContent = `${type} • ID: ${deviceId}`;
+
+    const appId = localStorage.getItem("applicationId"); // you already store this
+    const HISTORY_URL = (range) => 
+    `http://localhost:5000/api/devices/${encodeURIComponent(appId)}/${encodeURIComponent(deviceId)}/history?range=${encodeURIComponent(range)}`;
+
+    const ctx = document.getElementById("chart");
+    let chart;
+
+    function toLocal(ts){
+        const d = new Date(ts);
+        return d.toLocaleString();
+    }
+
+    function draw(data){
+        const labels = data.map(p=>new Date(p.ts));
+        const values = data.map(p=>p.value);
+
+        if(chart){
+        chart.data.labels = labels;
+        chart.data.datasets[0].data = values;
+        chart.update();
+        }else{
+        chart = new Chart(ctx, {
+            type: 'line',
+            data: {
+            labels,
+            datasets: [{
+                label: 'Value',
+                data: values,
+                tension: 0.25,
+                pointRadius: 0,
+                borderWidth: 2
+            }]
+            },
+            options: {
+            animation:false,
+            maintainAspectRatio:false,
+            scales:{
+                x:{ type:'time', time:{ unit:'minute' } },
+                y:{ beginAtZero:false }
+            },
+            plugins:{
+                legend:{ display:false }
+            }
+            }
+        });
+        }
+
+        // Fill recent table (last 10 points, newest first)
+        const tbody = document.querySelector("#recentTable tbody");
+        tbody.innerHTML = "";
+        [...data].slice(-10).reverse().forEach(p=>{
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>${toLocal(p.ts)}</td><td>${p.value}</td>`;
+        tbody.appendChild(tr);
+        });
+
+        document.getElementById("lastUpdated").textContent = `Updated: ${toLocal(new Date().toISOString())}`;
+    }
+
+    async function load(range){
+        try{
+        const res = await fetch(HISTORY_URL(range), {
+            headers: token ? { Authorization:`Bearer ${token}` } : {}
+        });
+        if(!res.ok) throw new Error("Failed to load history");
+        const json = await res.json();
+        // Expect [{ts, value}]
+        draw(Array.isArray(json)? json : []);
+        }catch(e){
+        console.error(e);
+        draw([]);
+        }
+    }
+
+    const rangeSel = document.getElementById("range");
+    const refreshBtn = document.getElementById("refresh");
+
+    rangeSel.addEventListener("change", ()=> load(rangeSel.value));
+    refreshBtn.addEventListener("click", ()=> load(rangeSel.value));
+
+    // auto-refresh every 10s
+    let timer = setInterval(()=> load(rangeSel.value), 10000);
+    window.addEventListener("beforeunload", ()=> clearInterval(timer));
+
+    // initial
+    load(rangeSel.value);
+</script>
+</body>
+</html>

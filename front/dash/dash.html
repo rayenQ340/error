@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>IoT Dashboard</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    body { margin:0; font-family:"Segoe UI",sans-serif; display:flex; height:100vh; background:#f5f6fa; }
+
+    /* Sidebar */
+    .sidebar { width:240px; background:linear-gradient(180deg,#2b2e4a,#1f2235); color:#fff; display:flex; flex-direction:column; justify-content:space-between; transition:width .3s; box-shadow:2px 0 8px rgba(0,0,0,.2); position:relative; }
+    .sidebar.collapsed { width:60px; }
+    .toggle-btn { position:absolute; top:10px; right:-15px; background:#ff6b6b; color:#fff; border:none; padding:6px 8px; border-radius:50%; cursor:pointer; font-size:14px; }
+    .toggle-btn:hover { background:#ff4757; }
+    .menu { list-style:none; padding:0; margin:0; overflow:hidden; }
+    .menu li { padding:12px 20px; cursor:pointer; display:flex; align-items:center; gap:10px; transition:background .3s, padding-left .3s; white-space:nowrap; }
+    .menu li:hover { background:rgba(255,255,255,.08); padding-left:25px; }
+    .submenu { list-style:none; padding-left:40px; max-height:0; overflow:hidden; transition:max-height .3s; }
+    .submenu li { font-size:14px; padding:8px 0; color:#ccc; }
+    .submenu li:hover { color:#fff; }
+    .bottom-menu { border-top:1px solid rgba(255,255,255,.1); padding-top:10px; }
+    .sidebar.collapsed .menu li span { display:none; }
+    .sidebar.collapsed .submenu { display:none; }
+
+    /* Main */
+    .main-content { flex:1; padding:20px; overflow-y:auto; }
+    .header { display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; }
+    .header h2 { color:#2b2e4a; }
+    .btn { background:#4cafef; color:#fff; border:none; padding:8px 14px; border-radius:6px; cursor:pointer; font-size:14px; display:flex; align-items:center; gap:5px; }
+    .btn:hover { background:#3b9ed4; }
+
+    .applications { display:flex; flex-direction:column; gap:20px; }
+
+    /* App card styling */
+    .app-card {
+      width:100%; box-sizing:border-box;
+      background:#fff; border-radius:10px; box-shadow:0 4px 12px rgba(0,0,0,0.08);
+      padding:20px; border:1px solid #e0e4eb; transition:transform .2s, box-shadow .2s;
+    }
+    .app-card:hover { transform:translateY(-2px); box-shadow:0 6px 16px rgba(0,0,0,0.12); }
+
+    .app-header { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:15px; }
+    .app-header h3 { margin:0; font-size:18px; color:#2b2e4a; font-weight:600; }
+    .app-description { color:#666; font-size:14px; margin:8px 0 15px 0; line-height:1.5; padding-right:20px; }
+
+    .devices { background:#f8f9fc; border-radius:8px; padding:15px; margin-top:10px; border:1px solid #e0e4eb; }
+    .device-item { padding:8px 0; border-bottom:1px solid #e0e4eb; display:flex; align-items:center; }
+    .device-item:last-child { border-bottom:none; }
+    .device-item i { margin-right:8px; color:#4cafef; }
+    .empty-msg { color:#888; font-style:italic; padding:10px 0; }
+
+    /* Modal */
+    .modal { position:fixed; inset:0; background:rgba(0,0,0,.5); display:flex; justify-content:center; align-items:center; padding:20px; box-sizing:border-box; z-index:1000; opacity:0; pointer-events:none; transition:opacity .3s; }
+    .modal.show { opacity:1; pointer-events:auto; }
+    .modal iframe { width:100%; max-width:600px; height:80%; border:none; border-radius:12px; background:transparent; }
+    .modal .close-btn { position:absolute; top:20px; right:30px; background:#ff6b6b; color:#fff; border:none; padding:6px 10px; border-radius:6px; cursor:pointer; font-size:16px; }
+    .modal .close-btn:hover { background:#ff4757; }
+  </style>
+</head>
+<body>
+  <!-- Sidebar -->
+  <div class="sidebar" id="sidebar">
+    <button class="toggle-btn" id="toggleBtn"><i class="fa-solid fa-angle-left"></i></button>
+    <ul class="menu">
+      <li id="applicationsBtn"><i class="fa-solid fa-layer-group"></i> <span>Applications</span></li>
+      <ul class="submenu" id="applicationsSubmenu">
+        <li><i class="fa-solid fa-microchip"></i> <span>Devices</span></li>
+      </ul>
+    </ul>
+    <ul class="menu bottom-menu">
+      <li><i class="fa-solid fa-gear"></i> <span>Settings</span></li>
+      <li><i class="fa-solid fa-user"></i> <span>Account</span></li>
+    </ul>
+  </div>
+
+  <!-- Main -->
+  <div class="main-content">
+    <div class="header">
+      <h2>Your Applications</h2>
+      <button class="btn" id="addAppBtn"><i class="fa-solid fa-plus"></i> Add Application</button>
+    </div>
+    <div id="applicationsContainer"></div>
+  </div>
+
+  <!-- Modal -->
+  <div class="modal" id="appModal">
+    <button class="close-btn" id="closeModalBtn"><i class="fa-solid fa-xmark"></i></button>
+    <iframe id="modalIframe" src="about:blank"></iframe>
+  </div>
+
+  <script>
+  const API_BASE = "http://localhost:5000/api/v1";
+    let applications = [];
+
+    document.addEventListener('DOMContentLoaded', () => {
+      // DOM elements
+      const sidebar = document.getElementById('sidebar');
+      const toggleBtn = document.getElementById('toggleBtn');
+      const appsBtn = document.getElementById('applicationsBtn');
+      const submenu = document.getElementById('applicationsSubmenu');
+      const container = document.getElementById('applicationsContainer');
+      const modal = document.getElementById('appModal');
+      const iframe = document.getElementById('modalIframe');
+      const addAppBtn = document.getElementById('addAppBtn');
+      const closeModalBtn = document.getElementById('closeModalBtn');
+
+      // Check auth
+      const token = localStorage.getItem("authToken");
+      const userId = localStorage.getItem("userId");
+      const user = JSON.parse(localStorage.getItem("user") || "{}");
+
+      if (!token || !userId) {
+        container.innerHTML = `<p class="empty-msg">Please log in to continue.</p>`;
+        return;
+      }
+
+      // Welcome text
+      if (document.getElementById("welcomeText")) {
+        document.getElementById("welcomeText").innerText = `Welcome, ${user.fullName || "User"}`;
+      }
+
+      // Functions
+      function toggleSidebar() {
+        sidebar.classList.toggle('collapsed');
+        toggleBtn.innerHTML = sidebar.classList.contains('collapsed')
+          ? '<i class="fa-solid fa-angle-right"></i>'
+          : '<i class="fa-solid fa-angle-left"></i>';
+      }
+
+      function toggleSubmenu() {
+        submenu.style.maxHeight = submenu.style.maxHeight ? null : submenu.scrollHeight + "px";
+      }
+
+      function openAddAppModal() {
+        iframe.src = '/front/dash/app/addApplication.html';
+        modal.classList.add('show');
+      }
+
+      function closeModal() {
+        modal.classList.remove('show');
+        iframe.src = 'about:blank';
+      }
+
+      window.closeAddAppPopup = closeModal;
+      window.closeAddDevicePopup = closeModal;
+
+      window.addDeviceForApp = function(applicationId) {
+        localStorage.setItem("applicationId", applicationId);
+        iframe.src = '/front/dash/device/addDevice.html';
+        modal.classList.add('show');
+      };
+
+      async function fetchApplications() {
+        try {
+          const res = await fetch(`${API_BASE}/applications?userId=${encodeURIComponent(userId)}`, {
+            headers: { "Authorization": `Bearer ${token}` }
+          });
+          if (!res.ok) throw new Error("Failed to fetch applications");
+
+          applications = await res.json();
+          applications = applications.filter(app => app.userId === userId);
+          await fetchDevicesForApps();
+        } catch (err) {
+          container.innerHTML = `<p class="empty-msg">Error: ${err.message}</p>`;
+        }
+      }
+
+      async function fetchDevicesForApps() {
+        for (let app of applications) {
+          try {
+            const res = await fetch(`${API_BASE}/devices/${app._id}?userId=${encodeURIComponent(userId)}`, {
+              headers: { "Authorization": `Bearer ${token}` }
+            });
+            app.devices = res.ok ? await res.json() : [];
+          } catch (err) {
+            app.devices = [];
+          }
+        }
+        renderApplications();
+      }
+
+      function renderApplications() {
+        container.innerHTML = "";
+        if (applications.length === 0) {
+          container.innerHTML = `<p class="empty-msg">You don't have an application yet!</p>`;
+          return;
+        }
+
+        const grid = document.createElement("div");
+        grid.className = "applications";
+
+        applications.forEach((app) => {
+          const card = document.createElement("div");
+          card.className = "app-card";
+          card.style.cursor = "pointer";
+          card.onclick = () => {
+            localStorage.setItem("applicationId", app._id);
+            window.location.href = `/front/dash/app/app.html?id=${encodeURIComponent(app._id)}`;
+          };
+
+          const header = document.createElement("div");
+          header.className = "app-header";
+          header.innerHTML = `
+            <div>
+              <h3>${app.name}</h3>
+              ${app.description ? `<p class="app-description">${app.description}</p>` : ''}
+            </div>
+            <button class="btn" onclick="event.stopPropagation(); window.addDeviceForApp('${app._id}')">
+              <i class="fa-solid fa-plus"></i> Device
+            </button>
+          `;
+
+          const devicesDiv = document.createElement("div");
+          devicesDiv.className = "devices";
+
+          if (!app.devices || app.devices.length === 0) {
+            devicesDiv.innerHTML = `<p class="empty-msg">No devices yet.</p>`;
+          } else {
+            app.devices.forEach(device => {
+              const d = document.createElement("div");
+              d.className = "device-item";
+              d.innerHTML = `<i class="fa-solid fa-microchip"></i> ${device.name} (${device.deviceType || "Unknown"})`;
+              devicesDiv.appendChild(d);
+            });
+          }
+
+          card.appendChild(header);
+          card.appendChild(devicesDiv);
+          grid.appendChild(card);
+        });
+
+        container.appendChild(grid);
+      }
+
+      // Expose to popups
+      window.addApplicationFromPopup = async function ({ name, description }) {
+        try {
+          const res = await fetch(`${API_BASE}/applications`, {
+            method: "POST",
+            headers: {
+              "Authorization": `Bearer ${token}`,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ name, description, userId })
+          });
+
+          if (!res.ok) throw new Error("Failed to create application");
+
+          await fetchApplications();
+          closeModal();
+        } catch (err) {
+          alert(`Error: ${err.message}`);
+        }
+      };
+
+      window.addDeviceFromPopup = async function (device) {
+        try {
+          const res = await fetch(`${API_BASE}/devices/${device.applicationId}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ...device, userId })
+          });
+
+          if (!res.ok) throw new Error("Failed to add device");
+
+          await fetchApplications();
+          closeModal();
+        } catch (err) {
+          alert(`Error: ${err.message}`);
+        }
+      };
+
+      // Event listeners
+      toggleBtn.addEventListener('click', toggleSidebar);
+      appsBtn.addEventListener('click', toggleSubmenu);
+      addAppBtn.addEventListener('click', openAddAppModal);
+      closeModalBtn.addEventListener('click', closeModal);
+      modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+
+      // Start
+      fetchApplications();
+    });
+  </script>
+</body>
+</html>

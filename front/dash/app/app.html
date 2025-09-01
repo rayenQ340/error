@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Application Dashboard</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+  <style>
+    :root{
+      --bg:#f5f6fa;
+      --card:#ffffff;
+      --text:#222;
+      --muted:#6b7280;
+      --primary:#4cafef;
+      --primary-600:#3b9ed4;
+      --ring:#e5e7eb;
+      --shadow:0 6px 20px rgba(0,0,0,.08);
+      --shadow-hover:0 10px 30px rgba(0,0,0,.12);
+      --radius:14px;
+    }
+
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family: ui-sans-serif,system-ui,"Segoe UI",Roboto,Helvetica,Arial,"Apple Color Emoji","Segoe UI Emoji";
+      background:var(--bg);
+      color:var(--text);
+    }
+
+    .container{
+      max-width:1100px;
+      margin-inline:auto;
+      padding:24px;
+    }
+
+    .app-header{
+      display:flex;
+      gap:12px;
+      align-items:center;
+      justify-content:space-between;
+      margin-bottom:18px;
+      flex-wrap:wrap;
+    }
+    .app-title{
+      display:flex; align-items:center; gap:10px;
+    }
+    .app-title h2{
+      margin:0;
+      font-weight:700;
+      letter-spacing:.2px;
+      color:#2b2e4a;
+    }
+    .btn{
+      background:var(--primary);
+      color:#fff;
+      border:none;
+      padding:10px 16px;
+      border-radius:10px;
+      cursor:pointer;
+      font-size:14px;
+      display:inline-flex;
+      align-items:center;
+      gap:8px;
+      transition:transform .06s ease, background .2s ease;
+      box-shadow:var(--shadow);
+    }
+    .btn:hover{ background:var(--primary-600); transform:translateY(-1px) }
+    .btn.secondary{ background:#eef2ff; color:#374151 }
+    .btn.secondary:hover{ background:#e5e7ff }
+
+    .device-grid{
+      display:grid;
+      grid-template-columns:repeat(auto-fill,minmax(320px,1fr));
+      gap:16px;
+      margin-top:10px;
+    }
+
+    .device-card{
+      background:var(--card);
+      border-radius:var(--radius);
+      border:1px solid var(--ring);
+      padding:16px 14px;
+      box-shadow:var(--shadow);
+      display:flex;
+      gap:14px;
+      align-items:flex-start;
+      transition:transform .08s ease, box-shadow .2s ease, border-color .2s ease;
+      cursor:pointer;
+    }
+    .device-card:hover{
+      transform:translateY(-2px);
+      box-shadow:var(--shadow-hover);
+      border-color:#dbe3ea;
+    }
+    .dev-icon{
+      width:44px; height:44px; border-radius:12px; display:grid; place-items:center;
+      background:#eaf6ff; color:#0ea5e9; font-size:18px; flex:0 0 44px;
+    }
+
+    .device-main{ flex:1; min-width:0 }
+    .device-name{
+      margin:0 0 2px; font-weight:700; letter-spacing:.2px;
+    }
+    .device-sub{
+      margin:0; color:var(--muted); font-size:13px;
+    }
+    .meta{
+      display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;
+      color:#374151; font-size:12px;
+    }
+    .pill{
+      background:#f0f9ff; color:#0369a1; padding:4px 8px; border-radius:999px;
+      border:1px solid #e0f2fe; font-weight:600;
+    }
+    .muted{ color:#6b7280 }
+
+    .device-actions{
+      display:flex; gap:6px; margin-top:8px;
+    }
+    .icon-btn{
+      width:36px; height:36px; border:none; background:#f5f7fb;
+      border-radius:10px; color:#52616b; display:grid; place-items:center;
+      cursor:pointer; transition:transform .06s ease, background .2s ease;
+    }
+    .icon-btn:hover{ background:#e9eef7; transform:translateY(-1px) }
+    .icon-btn.edit{ color:#2563eb }
+    .icon-btn.copy{ color:#16a34a }
+    .icon-btn.delete{ color:#dc2626 }
+
+    .empty{
+      background:var(--card); border:1px dashed #cdd6df; color:#73808c;
+      border-radius:var(--radius); padding:28px; text-align:center;
+    }
+
+    /* Modal */
+    .modal{
+      position:fixed; inset:0; background:rgba(0,0,0,.45);
+      display:flex; justify-content:center; align-items:center;
+      z-index:1000; opacity:0; pointer-events:none; transition:opacity .2s;
+    }
+    .modal.show{ opacity:1; pointer-events:auto }
+    .modal iframe{
+      width:min(95vw,540px); height:72vh; border:none; border-radius:16px; background:#fff
+    }
+    .close-btn{
+      position:absolute; top:22px; right:28px;
+      background:#ff6b6b; color:#fff; border:none; padding:8px 10px;
+      border-radius:10px; cursor:pointer; font-size:16px;
+      box-shadow:var(--shadow);
+    }
+    .close-btn:hover{ background:#ff4d4f }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Header -->
+    <div class="app-header">
+      <div class="app-title">
+        <button class="btn secondary" onclick="goBack()"><i class="fa-solid fa-arrow-left"></i> Back</button>
+        <h2 id="appName">Loading...</h2>
+      </div>
+      <div>
+        <button class="btn" onclick="openAddDeviceModal()"><i class="fa-solid fa-plus"></i> Add Device</button>
+      </div>
+    </div>
+
+    <!-- Device List -->
+    <div id="deviceList"></div>
+  </div>
+
+  <!-- Modal for Add/Edit Device -->
+  <div class="modal" id="deviceModal">
+    <button class="close-btn" onclick="closeModal()"><i class="fa-solid fa-xmark"></i></button>
+    <iframe id="modalIframe" src="about:blank"></iframe>
+  </div>
+
+  <script>
+  const urlParams = new URLSearchParams(window.location.search);
+  const appId = urlParams.get('id');
+  const token = localStorage.getItem("authToken");
+
+  if (!appId) {
+    alert("No application ID provided.");
+    location.href = "/front/dash/dash.html";
+  }
+  localStorage.setItem("applicationId", appId);
+
+  const appNameEl = document.getElementById("appName");
+  const deviceListEl = document.getElementById("deviceList");
+  const modal = document.getElementById("deviceModal");
+  const iframe = document.getElementById("modalIframe");
+
+  function goBack() {
+    location.href = "/front/dash/dash.html";
+  }
+
+  function openAddDeviceModal(deviceId = null) {
+    const src = deviceId
+      ? `../device/addDevice.html?edit=${encodeURIComponent(deviceId)}`
+      : '../device/addDevice.html';
+    iframe.src = src;
+    modal.classList.add('show');
+  }
+
+  function closeModal() {
+    modal.classList.remove('show');
+    iframe.src = 'about:blank';
+    loadDevices();
+  }
+
+  async function loadApp() {
+    try {
+      const res = await fetch(`http://localhost:5000/api/v1/applications/${appId}`, {
+        headers: { "Authorization": `Bearer ${token}` }
+      });
+      if (!res.ok) throw new Error("App not found");
+      const app = await res.json();
+      appNameEl.textContent = app.name;
+    } catch (err) {
+      appNameEl.textContent = "Error loading app";
+      console.error("Error loading app:", err);
+    }
+  }
+
+  function goToDevice(d) {
+    const url = `/front/dash/device/device.html?deviceId=${encodeURIComponent(d.deviceId)}&id=${encodeURIComponent(d._id)}&name=${encodeURIComponent(d.name)}&type=${encodeURIComponent(d.deviceType||"Unknown")}`;
+    location.href = url;
+  }
+
+  async function loadDevices() {
+    try {
+      const res = await fetch(`http://localhost:5000/api/v1/devices/${appId}`, {
+        headers: { "Authorization": `Bearer ${token}` }
+      });
+      const devices = await res.json();
+
+      deviceListEl.innerHTML = "";
+
+      if (!Array.isArray(devices) || devices.length === 0) {
+        deviceListEl.innerHTML = `<p class="empty-msg">No devices yet. Click "Add Device" to get started.</p>`;
+        return;
+      }
+
+      devices.forEach(d => {
+        const item = document.createElement("div");
+        item.className = "device-item";
+        item.style.cursor = "pointer";
+        item.addEventListener("click", () => goToDevice(d));
+
+        item.innerHTML = `
+          <div class="device-info">
+            <strong>${d.name}</strong> (${d.deviceType || "Unknown"})<br>
+            <small>ID: ${d.deviceId}</small>
+          </div>
+          <div class="device-actions">
+            <button class="edit" title="Edit Device" onclick="event.stopPropagation(); openAddDeviceModal('${d._id}')">
+              <i class="fa-solid fa-pen"></i>
+            </button>
+            <button class="copy" title="Copy Device ID" onclick="event.stopPropagation(); copyDeviceId('${d.deviceId}')">
+              <i class="fa-solid fa-copy"></i>
+            </button>
+            <button class="delete" title="Delete Device" onclick="event.stopPropagation(); deleteDevice('${d._id}', '${d.name.replace(/'/g,"\\'")}')">
+              <i class="fa-solid fa-trash"></i>
+            </button>
+          </div>
+        `;
+        deviceListEl.appendChild(item);
+      });
+    } catch (err) {
+      deviceListEl.innerHTML = `<p class="error-msg" style="color:red;">Error loading devices.</p>`;
+      console.error("Error loading devices:", err);
+    }
+  }
+
+  function copyDeviceId(id) {
+    navigator.clipboard.writeText(id)
+      .then(() => alert(`Device ID copied: ${id}`))
+      .catch(err => console.error("Copy failed: ", err));
+  }
+
+  async function deleteDevice(id, name) {
+    if (!confirm(`Are you sure you want to delete "${name}"? This action cannot be undone.`)) return;
+
+    try {
+      // IMPORTANT: use by-id endpoint to avoid collision with /:applicationId
+  const res = await fetch(`http://localhost:5000/api/v1/devices/by-id/${id}`, {
+        method: "DELETE",
+        headers: {
+          "Authorization": `Bearer ${token}`,
+          "Content-Type": "application/json"
+        }
+      });
+
+      if (!res.ok) throw new Error("Failed to delete device");
+
+      alert("Device deleted successfully.");
+      loadDevices();
+    } catch (err) {
+      alert(`Error: ${err.message}`);
+    }
+  }
+
+  window.closeDeviceModal = closeModal;
+  window.updateDeviceList = loadDevices;
+
+  loadApp();
+  loadDevices();
+</script>
+</body>
+</html>

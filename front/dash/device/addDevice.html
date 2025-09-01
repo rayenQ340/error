@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Add/Edit Device</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    body {
+      margin: 0;
+      font-family: "Segoe UI", sans-serif;
+      background-color: transparent;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+    }
+
+    .modal-content {
+      background-color: #fff;
+      padding: 35px 30px;
+      border-radius: 16px;
+      width: 100%;
+      max-width: 500px;
+      box-shadow: 0 15px 40px rgba(0,0,0,0.2);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      transform: scale(0.9);
+      opacity: 0;
+      animation: fadeInScale 0.3s forwards;
+    }
+
+    @keyframes fadeInScale {
+      to {
+        transform: scale(1);
+        opacity: 1;
+      }
+    }
+
+    .modal-content h3 {
+      margin: 0;
+      font-size: 22px;
+      color: #2b2e4a;
+      text-align: center;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      width: 90%;
+      align-self: center;
+    }
+
+    .form-group label {
+      font-size: 14px;
+      color: #333;
+    }
+
+    .form-group input,
+    .form-group select,
+    .form-group textarea {
+      width: 100%;
+      padding: 12px 16px;
+      border: 1px solid #e0e4eb;
+      border-radius: 12px;
+      font-size: 15px;
+      outline: none;
+      transition: all 0.3s ease;
+    }
+
+    .form-group input:focus,
+    .form-group select:focus,
+    .form-group textarea:focus {
+      border-color: #2b2e4a;
+      box-shadow: 0 0 12px rgba(43,46,74,0.25);
+    }
+
+    .form-group input[readonly] {
+      background-color: #f8f9fa;
+      color: #555;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 14px;
+      margin-top: 12px;
+      width: 90%;
+      align-self: flex-end;
+    }
+
+    .save-btn {
+      background-color: #2b2e4a;
+      color: #fff;
+      padding: 12px 26px;
+      border-radius: 10px;
+      border: none;
+      font-size: 15px;
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+
+    .save-btn:hover {
+      background-color: #1f2035;
+      transform: translateY(-2px);
+      box-shadow: 0 6px 12px rgba(43,46,74,0.3);
+    }
+
+    .cancel-btn {
+      background-color: #f44336;
+      color: #fff;
+      padding: 12px 26px;
+      border-radius: 10px;
+      border: none;
+      font-size: 15px;
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+
+    .cancel-btn:hover {
+      background-color: #d32f2f;
+      transform: translateY(-2px);
+      box-shadow: 0 6px 12px rgba(244,67,54,0.3);
+    }
+
+    textarea::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    textarea::-webkit-scrollbar-thumb {
+      background: #2b2e4a;
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body>
+  <div class="modal-content">
+    <h3 id="formTitle">Add New Device</h3>
+
+    <div class="form-group">
+      <label for="deviceName">Device Name *</label>
+      <input type="text" id="deviceName" placeholder="e.g. Living Room Sensor" required />
+    </div>
+
+    <div class="form-group">
+      <label for="deviceId">Device ID *</label>
+      <input type="text" id="deviceId" placeholder="e.g. DEV-ABC123" readonly />
+    </div>
+
+    <div class="form-group">
+      <label for="deviceType">Device Type *</label>
+      <select id="deviceType" required>
+        <option value="">Select Type</option>
+        <option value="temperature">Temperature</option>
+        <option value="humidity">Humidity</option>
+        <option value="pressure">Pressure</option>
+        <option value="light">Light</option>
+        <option value="motion">Motion</option>
+        <option value="gas">Gas</option>
+        <option value="other">Other</option>
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label for="mqttTopic">MQTT Topic *</label>
+      <input type="text" id="mqttTopic" placeholder="e.g. home/livingroom/temp" required />
+    </div>
+
+    <div class="form-group">
+      <label for="unit">Unit (Optional)</label>
+      <input type="text" id="unit" placeholder="e.g. °C, %, hPa" />
+    </div>
+
+    <!-- Hidden: Application ID or Device ID -->
+    <input type="hidden" id="applicationId" />
+    <input type="hidden" id="deviceIdInput" /> <!-- For edit mode -->
+
+    <div class="modal-actions">
+      <button class="cancel-btn" onclick="window.parent.closeAddDevicePopup()">Cancel</button>
+      <button class="save-btn" onclick="saveDevice()">Save</button>
+    </div>
+  </div>
+
+  <script>
+  // Parse URL parameters
+  function getUrlParams() {
+    const params = new URLSearchParams(window.location.search);
+    return { edit: params.get('edit') };
+  }
+  const { edit: deviceIdToEdit } = getUrlParams();
+
+  // Generate a random Device ID
+  function generateDeviceId() {
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    let id = 'DEV-';
+    for (let i = 0; i < 6; i++) id += chars.charAt(Math.floor(Math.random() * chars.length));
+    return id;
+  }
+
+  async function loadDeviceForEdit() {
+    if (!deviceIdToEdit) return;
+    const token = window.parent.localStorage.getItem("authToken");
+    try {
+      // ✅ use by-id endpoint
+      const res = await fetch(`http://localhost:5000/api/devices/by-id/${deviceIdToEdit}`, {
+        headers: { "Authorization": `Bearer ${token}` }
+      });
+      if (!res.ok) throw new Error("Device not found");
+      const device = await res.json();
+
+      // Fill form
+      document.getElementById('formTitle').textContent = "Edit Device";
+      document.getElementById('deviceName').value = device.name || '';
+      document.getElementById('deviceId').value = device.deviceId || '';
+      document.getElementById('deviceType').value = device.deviceType || '';
+      document.getElementById('mqttTopic').value = device.mqttTopic || '';
+      document.getElementById('unit').value = device.unit || '';
+      document.getElementById('applicationId').value = device.applicationId;
+      document.getElementById('deviceIdInput').value = device._id; // keep the DB id
+
+      // Disable changing Device ID
+      document.getElementById('deviceId').title = "Device ID cannot be changed";
+    } catch (err) {
+      console.error("Failed to load device:", err);
+      alert("Could not load device for editing.");
+      window.parent.closeDeviceModal?.();
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', async () => {
+    const applicationId = window.parent.localStorage.getItem('applicationId');
+
+    if (!applicationId) {
+      alert('No Application ID found. Please open from an application.');
+      document.querySelector('.save-btn').disabled = true;
+      return;
+    }
+
+    document.getElementById('applicationId').value = applicationId;
+
+    if (deviceIdToEdit) {
+      await loadDeviceForEdit();
+    } else {
+      // New device → generate ID
+      document.getElementById('deviceId').value = generateDeviceId();
+    }
+
+    document.getElementById('deviceName').focus();
+    document.getElementById('deviceName').addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') saveDevice();
+    });
+
+    // ✅ fix cancel handler (was closeAddDevicePopup)
+    document.querySelector('.cancel-btn').onclick = () => window.parent.closeDeviceModal?.();
+  });
+
+  async function saveDevice() {
+    const name = document.getElementById('deviceName').value.trim();
+    const deviceId = document.getElementById('deviceId').value.trim();
+    const deviceType = document.getElementById('deviceType').value;
+    const mqttTopic = document.getElementById('mqttTopic').value.trim();
+    const unit = document.getElementById('unit').value.trim();
+    const applicationId = document.getElementById('applicationId').value;
+    const existingDeviceDbId = document.getElementById('deviceIdInput').value; // edit mode
+
+    // Validation
+    if (!name || name.length < 2 || name.length > 100) {
+      alert('Device name must be between 2 and 100 characters.');
+      document.getElementById('deviceName').focus();
+      return;
+    }
+    if (!deviceType) {
+      alert('Device type is required.');
+      document.getElementById('deviceType').focus();
+      return;
+    }
+    if (!mqttTopic) {
+      alert('MQTT topic is required.');
+      document.getElementById('mqttTopic').focus();
+      return;
+    }
+    const objectIdRegex = /^[0-9a-fA-F]{24}$/;
+    if (!objectIdRegex.test(applicationId)) {
+      alert('Invalid Application ID.');
+      return;
+    }
+    if (unit && unit.length > 20) {
+      alert('Unit cannot exceed 20 characters.');
+      return;
+    }
+
+    const deviceData = {
+      name,
+      deviceId,
+      deviceType,
+      mqttTopic,
+      unit: unit || undefined,
+      applicationId,
+      isActive: true,
+      lastSeen: new Date().toISOString()
+    };
+
+    const saveBtn = document.querySelector('.save-btn');
+    saveBtn.disabled = true; saveBtn.textContent = 'Saving...';
+
+    try {
+      const token = window.parent.localStorage.getItem("authToken");
+
+      if (deviceIdToEdit) {
+        // ✅ EDIT via by-id
+        const idForEdit = existingDeviceDbId || deviceIdToEdit;
+        const res = await fetch(`http://localhost:5000/api/v1/devices/by-id/${idForEdit}`, {
+          method: "PUT",
+          headers: {
+            "Authorization": `Bearer ${token}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify(deviceData)
+        });
+        if (!res.ok) throw new Error((await res.json()).message || "Failed to update device");
+      } else {
+        // ✅ CREATE device: POST to /api/v1/devices/:applicationId
+        const res = await fetch(`http://localhost:5000/api/v1/devices/${applicationId}`, {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${token}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify(deviceData)
+        });
+        if (!res.ok) throw new Error((await res.json()).message || "Failed to create device");
+      }
+
+      // Refresh list & close
+      window.parent.updateDeviceList?.();
+      window.parent.closeDeviceModal?.();
+    } catch (err) {
+      console.error('Error saving device:', err);
+      alert(`Error: ${err.message}`);
+    } finally {
+      saveBtn.disabled = false; saveBtn.textContent = 'Save';
+    }
+  }
+</script>
+</body>
+</html>
